@@ -1,0 +1,121 @@
+"""Funções puras: nomes de pastas e arquivos, e leitura do BODYSTRUCTURE."""
+import pytest
+
+from helpers import IMAGE, PDF, TEXT, multipart
+from main import decode_folder, folder_component, imap_folder_parts, parse_structure, plan, safe_name
+
+
+# --- nomes ---
+
+@pytest.mark.parametrize('encoded, expected', [
+    ('INBOX', 'INBOX'),
+    ('Fam&AO0-lia', 'Família'),
+    ('&AOk-t&AOk-', 'été'),
+    ('&2D3eAA-', '😀'),
+    ('Pai &- Filho', 'Pai & Filho'),
+    ('&A-', '&A-'),  # sequência inválida fica como veio
+])
+def test_decode_folder(encoded, expected):
+    assert decode_folder(encoded) == expected
+
+
+@pytest.mark.parametrize('name, expected', [
+    ('foto.jpg', 'foto.jpg'),
+    ('ação.png', 'ação.png'),
+    ('a:b*c?.jpg', 'a_b_c_.jpg'),
+    ('../../foto.jpg', '_.._foto.jpg'),
+    ('..\\foto.jpg', '_foto.jpg'),
+    (' foto.jpg. ', 'foto.jpg'),
+    ('', 'foto'),
+    ('...', 'foto'),
+    ('CON.jpg', '_CON.jpg'),
+    ('com1.tar.gz', '_com1.tar.gz'),
+    ('CONTA.jpg', 'CONTA.jpg'),
+    ('x' * 200 + '.jpg', 'x' * 100 + '.jpg'),
+])
+def test_safe_name(name, expected):
+    assert safe_name(name) == expected
+
+
+def test_folder_component_keeps_valid_names():
+    assert folder_component('Fam&AO0-lia') == 'Família'
+
+
+def test_folder_component_adds_hash_so_different_folders_do_not_merge():
+    names = [folder_component(name) for name in ('a:b', 'a?b', 'a_b')]
+
+    assert names[2] == 'a_b'
+    assert all(name.startswith('a_b_') for name in names[:2])
+    assert len(set(names)) == 3
+
+
+@pytest.mark.parametrize('folder, delimiter, expected', [
+    (b'"INBOX"', '/', ('INBOX',)),
+    (b'"INBOX/Fam&AO0-lia/2010"', '/', ('INBOX', 'Família', '2010')),
+    (b'"INBOX.Amigos"', '.', ('INBOX', 'Amigos')),
+    (b'"INBOX.Amigos"', None, ('INBOX.Amigos',)),
+    (b'"INBOX\\\\Amigos"', '\\', ('INBOX', 'Amigos')),
+])
+def test_imap_folder_parts(folder, delimiter, expected):
+    assert imap_folder_parts(folder, delimiter) == expected
+
+
+def test_imap_folder_parts_splits_before_decoding():
+    # &AC8- é uma barra que faz parte do nome, não um nível de pasta.
+    parts = imap_folder_parts(b'"INBOX/a&AC8-b"', '/')
+
+    assert len(parts) == 2
+    assert parts[1].startswith('a_b_')
+
+
+# --- BODYSTRUCTURE ---
+
+@pytest.mark.parametrize('raw, expected', [
+    (b'()', []),
+    (b'(a NIL 10)', [b'a', b'NIL', b'10']),
+    (b'(a (b (c)) d)', [b'a', [b'b', [b'c']], b'd']),
+    (b'("com (parenteses) e espaco")', [b'com (parenteses) e espaco']),
+    (b'("aspas \\" e barra \\\\")', [b'aspas " e barra \\']),
+])
+def test_parse_structure(raw, expected):
+    assert parse_structure(raw) == expected
+
+
+@pytest.mark.parametrize('raw', [b'', b'(a', b')', b'(a) b', b'(a {3})'])
+def test_parse_structure_rejects_invalid_input(raw):
+    with pytest.raises((ValueError, IndexError)):
+        parse_structure(raw)
+
+
+TEXT_ATTACHMENT = b'("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "7BIT" 8 1 NIL ("ATTACHMENT" NIL) NIL NIL)'
+TEXT_WITH_NAME = b'("TEXT" "PLAIN" ("NAME" "foto.jpg") NIL NIL "7BIT" 8 1 NIL NIL NIL NIL)'
+HTML = TEXT.replace(b'PLAIN', b'HTML')
+
+
+@pytest.mark.parametrize('structure, expected', [
+    pytest.param(IMAGE, ['1'], id='so-imagem'),
+    pytest.param(multipart(TEXT, IMAGE), ['2'], id='texto-e-imagem'),
+    pytest.param(multipart(TEXT, IMAGE, IMAGE), ['2', '3'], id='duas-imagens'),
+    pytest.param(
+        multipart(multipart(multipart(TEXT, HTML, subtype=b'ALTERNATIVE'), IMAGE, subtype=b'RELATED'), IMAGE),
+        ['1.2', '2'], id='imagem-aninhada'),
+    pytest.param(TEXT, [], id='so-texto'),
+    pytest.param(multipart(TEXT, HTML, subtype=b'ALTERNATIVE'), [], id='texto-e-html'),
+])
+def test_plan_selects_sections(structure, expected):
+    assert plan(parse_structure(structure)) == expected
+
+
+@pytest.mark.parametrize('structure', [
+    pytest.param(multipart(TEXT, PDF), id='pdf'),
+    pytest.param(multipart(TEXT, IMAGE, PDF), id='imagem-e-pdf'),
+    pytest.param(multipart(TEXT, PDF.replace(b'"PDF"', b'"OCTET-STREAM"')), id='mime-generico'),
+    pytest.param(TEXT_ATTACHMENT, id='texto-como-anexo'),
+    pytest.param(TEXT_WITH_NAME, id='texto-com-nome'),
+    pytest.param(multipart(TEXT, IMAGE, subtype=b'DESCONHECIDO'), id='multipart-desconhecido'),
+    pytest.param(b'()', id='vazia'),
+    pytest.param(b'("IMAGE" "JPEG")', id='incompleta'),
+])
+def test_plan_asks_for_full_download_when_unsure(structure):
+    # None é diferente de []: [] descarta a mensagem, None baixa ela inteira.
+    assert plan(parse_structure(structure)) is None

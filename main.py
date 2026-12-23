@@ -38,6 +38,7 @@ def positive_int(name, default):
 
 EMAIL = os.getenv('EMAIL', '').strip()
 OUTPUT_PATH = Path(os.getenv('OUTPUT_PATH', './output')).expanduser()
+DB_PATH = Path(os.getenv('DB_PATH', '').strip() or (OUTPUT_PATH / 'progresso.sqlite3')).expanduser()
 HOSTS = {'gmail.com': 'imap.gmail.com', 'googlemail.com': 'imap.gmail.com', 'yahoo.com': 'imap.mail.yahoo.com', 'yahoo.com.br': 'imap.mail.yahoo.com'}
 EXTENSIONS = {'.jpg', '.jpeg', '.png', '.gif', '.webp', '.bmp', '.tif', '.tiff', '.heic', '.heif', '.avif'}
 INCLUDE_INLINE = env_bool('INCLUDE_INLINE', True)
@@ -145,6 +146,7 @@ def safe_name(name):
 
 def save_images(msg, year, db, stats, parts=(), message_key=""):
     image_index = 0
+    invalid = []
     for part in msg.walk():
         if part.is_multipart():
             continue
@@ -156,7 +158,9 @@ def save_images(msg, year, db, stats, parts=(), message_key=""):
             continue
         payload = part.get_payload(decode=True)
         if not payload:
-            raise ValueError(f'Imagem vazia ou inválida: {name!r}')
+            # Salva as demais antes de acusar o erro, que mantém a mensagem pendente.
+            invalid.append(name)
+            continue
         digest = hashlib.sha256(payload).hexdigest()
         image_index += 1
         scope = json.dumps([ORGANIZATION_MODE, DEDUPLICATION_MODE, list(parts) if DEDUPLICATION_MODE == 'folder' else [], [message_key, image_index] if DEDUPLICATION_MODE == 'none' else []], ensure_ascii=False)
@@ -197,6 +201,8 @@ def save_images(msg, year, db, stats, parts=(), message_key=""):
             stats['duplicates'] += 1
         db.execute('INSERT OR REPLACE INTO photos_v4 VALUES (?, ?, ?)', (scope, digest, str(target.relative_to(OUTPUT_PATH))))
         db.commit()
+    if invalid:
+        raise ValueError(f'Imagem vazia ou inválida: {invalid!r}')
 
 
 def parse_structure(raw):
@@ -312,7 +318,16 @@ def partial_message(client, uid, section):
     return msg
 
 
+def remaining_test_limit(stats):
+    if TEST_LIMIT is None:
+        return None
+    return max(0, TEST_LIMIT - stats['processed'] - stats['skipped'] - stats['errors'])
+
+
 def process_folder(client, folder, db, stats, delimiter=None):
+    remaining = remaining_test_limit(stats)
+    if remaining == 0:
+        return
     parts = imap_folder_parts(folder, delimiter)
     status, data = client.select(folder, readonly=True)
     if status != 'OK':
@@ -325,8 +340,8 @@ def process_folder(client, folder, db, stats, delimiter=None):
     if status != 'OK':
         raise RuntimeError(f'SEARCH falhou: {data!r}')
     uids = data[0].split()
-    if TEST_LIMIT is not None:
-        uids = uids[-TEST_LIMIT:]
+    if remaining is not None:
+        uids = uids[-remaining:]
     total = len(uids)
     start = time.monotonic()
     rules = rules_key()
@@ -392,6 +407,9 @@ def process_mbox(db, stats):
     if OUTPUT_PATH.resolve().is_relative_to(MBOX_PATH.resolve()):
         raise ValueError('OUTPUT_PATH deve ficar fora do perfil Thunderbird')
     for path in sorted(MBOX_PATH.rglob('*')):
+        remaining = remaining_test_limit(stats)
+        if remaining == 0:
+            break
         if not path.is_file() or path.is_symlink():
             continue
         with path.open('rb') as f:
@@ -403,8 +421,8 @@ def process_mbox(db, stats):
         box = mailbox.mbox(path, create=False)
         try:
             keys = list(box.iterkeys())
-            if TEST_LIMIT is not None:
-                keys = keys[-TEST_LIMIT:]
+            if remaining is not None:
+                keys = keys[:remaining]
             log.info('MBOX %s: %d mensagens', relative, len(keys))
             start = time.monotonic()
             occurrences = {}
@@ -464,7 +482,11 @@ def main():
     password = (os.getenv('APP_PASSWORD') or getpass('Senha de aplicativo: ')) if SOURCE_TYPE == 'imap' else None
     stats = dict(processed=0, skipped=0, downloaded=0, partial=0, filtered=0, saved=0, duplicates=0, errors=0)
     client = None
-    with sqlite3.connect(OUTPUT_PATH / 'progresso.sqlite3') as db:
+    if SOURCE_TYPE == 'mbox' and DB_PATH.resolve().is_relative_to(MBOX_PATH.resolve()):
+        raise ValueError('DB_PATH deve ficar fora do perfil Thunderbird')
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+    log.info('Banco SQLite: %s', DB_PATH)
+    with sqlite3.connect(DB_PATH) as db:
         db.executescript('''CREATE TABLE IF NOT EXISTS processed_v3 (account TEXT, folder BLOB, validity TEXT, uid INTEGER, rules TEXT, PRIMARY KEY(account, folder, validity, uid, rules));
         CREATE TABLE IF NOT EXISTS photos (hash TEXT PRIMARY KEY, path TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS photos_v4 (scope TEXT, hash TEXT, path TEXT NOT NULL, PRIMARY KEY(scope, hash));
@@ -477,6 +499,8 @@ def main():
             names = folders(client, host)
             log.info('Servidor: %s | Pastas: %r', host, names)
             for folder, delimiter in names:
+                if remaining_test_limit(stats) == 0:
+                    break
                 for attempt in range(1, MAX_ATTEMPTS+1):
                     try:
                         if client is None:

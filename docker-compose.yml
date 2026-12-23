@@ -5,7 +5,34 @@ services:
       - .env
     environment:
       OUTPUT_PATH: /app/output
+      MBOX_PATH: /app/mbox
+      DB_PATH: /app/data/progresso.sqlite3
     volumes:
-      - "${OUTPUT_PATH:-./output}:/app/output"
+      - mbox_data:/app/mbox:ro
+      - photos_data:/app/output
+      - checkpoint_data:/app/data
     stdin_open: true
     tty: true
+
+  importador:
+    image: alpine:3.22
+    profiles:
+      - tools
+    volumes:
+      - "${MBOX_PATH:-./mbox}:/source:ro"
+      - mbox_data:/destination
+    command: sh -c "cp -a /source/. /destination/"
+
+  exportador:
+    image: alpine:3.22
+    profiles:
+      - tools
+    volumes:
+      - photos_data:/source:ro
+      - "${OUTPUT_PATH:-./output}:/destination"
+    command: sh -c "cp -a /source/. /destination/"
+
+volumes:
+  mbox_data:
+  photos_data:
+  checkpoint_data:

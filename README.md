@@ -278,7 +278,25 @@ Os tempos não incluem importação, exportação ou build. Os testes foram real
 
 ## Resultados em produção real
 
-Extração completa de um acervo Yahoo Mail, executada nativamente no Windows.
+### Gmail via IMAP
+
+Caixa completa com 10.792 e-mails, todos os tipos de arquivo, executada nativamente no Windows.
+
+| Indicador | Antes | Depois |
+|---|---:|---:|
+| E-mails baixados inteiros | 2.898 | 10 |
+| Tempo de leitura | 22min 23s | 5min 29s |
+| Velocidade média | 8,0 e-mails/s | 32,8 e-mails/s |
+| Arquivos extraídos | 193 | 193 |
+| Erros registrados | 0 | 0 |
+
+O programa consulta a estrutura de cada mensagem (`BODYSTRUCTURE`) e baixa só os anexos. Na dúvida, baixa a mensagem inteira. Um diagnóstico das estruturas mostrou que 27% das mensagens caíam nesse caso sem necessidade: o texto trazia um `Content-ID` ou uma versão AMP, que não são anexos. Com a regra corrigida, 98,6% das mensagens são descartadas sem baixar conteúdo.
+
+Uma execução de cada versão; o tempo depende da conexão. Na primeira, 50 das mensagens já haviam sido lidas em um teste anterior e não entram no tempo.
+
+### Yahoo Mail via MBOX
+
+Extração completa de um acervo Yahoo Mail, executada nativamente no Windows, antes do modo WAL.
 
 | Indicador | Resultado |
 |---|---:|

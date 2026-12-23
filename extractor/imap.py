@@ -124,18 +124,19 @@ def plan(node, prefix=''):
     section = [prefix or '1']
     if typ == b'IMAGE':
         return section if 'fotos' in config.FILE_TYPES else []
-    if typ == b'TEXT' and sub in (b'PLAIN', b'HTML'):
+    # Texto sem nome e sem marca de anexo é o corpo do e-mail, em qualquer formato.
+    if typ == b'TEXT':
         params = node[2]
         if params != b'NIL' and (not isinstance(params, list) or len(params)%2 or any(k.upper() not in TEXT_PARAMS for k in params[::2])):
             return None
-        if len(node) < 8 or node[3] != b'NIL':
+        if len(node) < 8:
             return None
         # Disposition (após linhas e MD5), se presente.
         if len(node) > 9 and node[9] != b'NIL':
             return None
         return []
     # Mensagem encaminhada pode ter anexos dentro; sem nome não dá para classificar.
-    if typ in (b'TEXT', b'MESSAGE') or len(node) < 9:
+    if typ == b'MESSAGE' or len(node) < 9:
         return None
     name = structure_name(node[2], node[8])
     if name is None:

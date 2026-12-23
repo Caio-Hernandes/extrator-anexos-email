@@ -91,6 +91,9 @@ def test_parse_structure_rejects_invalid_input(raw):
 TEXT_ATTACHMENT = b'("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "7BIT" 8 1 NIL ("ATTACHMENT" NIL) NIL NIL)'
 TEXT_WITH_NAME = b'("TEXT" "PLAIN" ("NAME" "foto.jpg") NIL NIL "7BIT" 8 1 NIL NIL NIL NIL)'
 HTML = TEXT.replace(b'PLAIN', b'HTML')
+TEXT_WITH_ID = TEXT.replace(b') NIL NIL', b') "<texto@exemplo>" NIL', 1)
+HTML_WITH_ID = TEXT_WITH_ID.replace(b'PLAIN', b'HTML')
+AMP = TEXT.replace(b'PLAIN', b'X-AMP-HTML')
 FLOWED = TEXT.replace(b'("CHARSET" "utf-8")', b'("CHARSET" "UTF-8" "DELSP" "yes" "FORMAT" "flowed")')
 
 
@@ -104,6 +107,8 @@ FLOWED = TEXT.replace(b'("CHARSET" "utf-8")', b'("CHARSET" "UTF-8" "DELSP" "yes"
     pytest.param(TEXT, [], id='so-texto'),
     pytest.param(FLOWED, [], id='texto-do-gmail'),
     pytest.param(multipart(FLOWED, IMAGE), ['2'], id='texto-do-gmail-e-imagem'),
+    pytest.param(multipart(TEXT_WITH_ID, HTML_WITH_ID, subtype=b'ALTERNATIVE'), [], id='texto-com-content-id'),
+    pytest.param(multipart(TEXT, AMP, HTML, subtype=b'ALTERNATIVE'), [], id='texto-amp'),
     pytest.param(multipart(TEXT, HTML, subtype=b'ALTERNATIVE'), [], id='texto-e-html'),
 ])
 def test_plan_selects_sections(structure, expected):

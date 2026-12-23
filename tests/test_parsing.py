@@ -1,8 +1,9 @@
 """Funções puras: nomes de pastas e arquivos, e leitura do BODYSTRUCTURE."""
 import pytest
 
-from helpers import IMAGE, PDF, TEXT, multipart
-from main import decode_folder, folder_component, imap_folder_parts, parse_structure, plan, safe_name
+from extractor.imap import parse_structure, plan
+from extractor.names import decode_folder, folder_component, imap_folder_parts, safe_name
+from helpers import IMAGE, PDF, TEXT, UNNAMED, multipart
 
 
 # --- nomes ---
@@ -106,10 +107,35 @@ def test_plan_selects_sections(structure, expected):
     assert plan(parse_structure(structure)) == expected
 
 
+GENERIC_PHOTO = PDF.replace(b'"PDF"', b'"OCTET-STREAM"').replace(b'a.pdf', b'foto.jpg')
+
+
+@pytest.mark.parametrize('types, expected', [
+    (('fotos',), ['2', '4']),
+    (('documentos',), ['3']),
+    (('fotos', 'documentos'), ['2', '3', '4']),
+    (('videos',), []),
+])
+def test_plan_follows_chosen_types(configure, types, expected):
+    configure(FILE_TYPES=types)
+
+    assert plan(parse_structure(multipart(TEXT, IMAGE, PDF, GENERIC_PHOTO))) == expected
+
+
+def test_plan_uses_content_type_name_when_disposition_has_none(configure):
+    configure(FILE_TYPES=('documentos',))
+    structure = PDF.replace(b'("FILENAME" "a.pdf")', b'NIL')
+
+    assert plan(parse_structure(structure)) == ['1']
+
+
 @pytest.mark.parametrize('structure', [
-    pytest.param(multipart(TEXT, PDF), id='pdf'),
-    pytest.param(multipart(TEXT, IMAGE, PDF), id='imagem-e-pdf'),
-    pytest.param(multipart(TEXT, PDF.replace(b'"PDF"', b'"OCTET-STREAM"')), id='mime-generico'),
+    pytest.param(multipart(TEXT, IMAGE, UNNAMED), id='anexo-sem-nome'),
+    pytest.param(multipart(TEXT, PDF.replace(b'a.pdf', b'foto')), id='nome-incompleto'),
+    pytest.param(multipart(TEXT, PDF.replace(b'"a.pdf"', b'"=?UTF-8?B?Zm90by5qcGc=?="')), id='nome-codificado'),
+    pytest.param(multipart(TEXT, PDF.replace(b'"FILENAME"', b'"FILENAME*"')), id='nome-rfc2231'),
+    pytest.param(multipart(TEXT, PDF.replace(b'a.pdf', b'f\xe9rias.pdf')), id='nome-com-acento-cru'),
+    pytest.param(multipart(TEXT, b'("MESSAGE" "RFC822" NIL NIL NIL "7BIT" 20 NIL NIL NIL NIL)'), id='mensagem-encaminhada'),
     pytest.param(TEXT_ATTACHMENT, id='texto-como-anexo'),
     pytest.param(TEXT_WITH_NAME, id='texto-com-nome'),
     pytest.param(multipart(TEXT, IMAGE, subtype=b'DESCONHECIDO'), id='multipart-desconhecido'),

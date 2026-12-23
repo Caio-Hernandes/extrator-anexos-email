@@ -4,7 +4,8 @@ import imaplib
 import pytest
 
 import main
-from helpers import IMAGE, PDF, TEXT, FakeImap, attachment, build_message, multipart, saved_files
+from extractor.imap import folders, process_folder
+from helpers import IMAGE, PDF, TEXT, UNNAMED, FakeImap, attachment, build_message, multipart, saved_files
 
 INBOX = b'"INBOX"'
 
@@ -12,7 +13,7 @@ INBOX = b'"INBOX"'
 @pytest.fixture
 def process(db, stats):
     def run(client, folder=INBOX):
-        main.process_folder(client, folder, db, stats, '/')
+        process_folder(client, folder, db, stats, '/')
     return run
 
 
@@ -26,7 +27,7 @@ def test_downloads_only_the_image_section(process, output, stats):
     assert saved_files(output) == {'2010/foto.jpg': b'conteudo'}
     assert client.partial_downloads == [(1, '2')]
     assert client.full_downloads == []
-    assert stats == {'partial': 1, 'saved': 1, 'processed': 1}
+    assert stats == {'partial': 1, 'saved': 1, 'fotos': 1, 'processed': 1}
 
 
 def test_text_only_message_is_not_downloaded(process, stats):
@@ -39,7 +40,7 @@ def test_text_only_message_is_not_downloaded(process, stats):
 
 
 @pytest.mark.parametrize('structure', [
-    pytest.param(multipart(TEXT, PDF), id='tipo-que-pode-esconder-imagem'),
+    pytest.param(multipart(TEXT, UNNAMED), id='tipo-que-pode-esconder-imagem'),
     pytest.param(b'(estrutura quebrada', id='estrutura-ilegivel'),
 ])
 def test_downloads_everything_when_structure_is_not_enough(process, output, structure):
@@ -63,6 +64,32 @@ def test_settings_that_require_full_download(process, configure, setting):
     assert client.full_downloads == [1]
 
 
+def test_downloads_only_the_chosen_types(process, output, configure):
+    configure(FILE_TYPES=('documentos',), ORGANIZATION_MODE='year_type')
+    raw = build_message(attachment('foto.jpg', b'1'), attachment('a.pdf', b'2', mime='application/pdf'))
+    client = FakeImap({1: raw}, {1: multipart(TEXT, IMAGE, PDF)})
+
+    process(client)
+
+    assert client.partial_downloads == [(1, '3')]
+    assert client.full_downloads == []
+    assert saved_files(output) == {'2010/documentos/a.pdf': b'2'}
+
+
+def test_adding_a_type_finds_it_in_messages_already_processed(process, output, stats, configure):
+    raw = build_message(attachment('foto.jpg', b'1'), attachment('a.pdf', b'2', mime='application/pdf'))
+    client = FakeImap({1: raw}, {1: multipart(TEXT, IMAGE, PDF)})
+    process(client)
+    assert list(saved_files(output)) == ['2010/foto.jpg']
+    configure(FILE_TYPES=('fotos', 'documentos'))
+    stats.clear()
+
+    process(client)
+
+    assert saved_files(output) == {'2010/foto.jpg': b'1', '2010/a.pdf': b'2'}
+    assert stats == {'partial': 1, 'duplicates': 1, 'saved': 1, 'documentos': 1, 'processed': 1}
+
+
 # --- volta para o download integral ---
 
 @pytest.mark.parametrize('failure', [
@@ -80,7 +107,7 @@ def test_falls_back_to_full_download_when_partial_fails(process, output, stats, 
 
     assert client.full_downloads == [1]
     assert saved_files(output) == {'2010/foto.jpg': b'conteudo'}
-    assert stats == {'downloaded': 1, 'saved': 1, 'processed': 1}
+    assert stats == {'downloaded': 1, 'saved': 1, 'fotos': 1, 'processed': 1}
 
 
 def test_fallback_does_not_repeat_images_already_saved(process, output):
@@ -102,7 +129,7 @@ def test_message_with_error_stays_pending(process, output, stats, configure):
 
     process(client)
     assert list(saved_files(output)) == ['2010/b.jpg']
-    assert stats == {'errors': 1, 'downloaded': 1, 'saved': 1, 'processed': 1}
+    assert stats == {'errors': 1, 'downloaded': 1, 'saved': 1, 'fotos': 1, 'processed': 1}
 
     client.full_failures.clear()
     client.full_downloads.clear()
@@ -155,7 +182,7 @@ def test_all_batches_are_processed(process, stats, configure):
     process(client)
 
     assert client.structure_requests == 3
-    assert stats == {'partial': 5, 'saved': 5, 'processed': 5}
+    assert stats == {'partial': 5, 'saved': 5, 'fotos': 5, 'processed': 5}
 
 
 def test_limit_uses_the_most_recent_messages(process, output, configure):
@@ -179,18 +206,20 @@ def test_lists_folders_without_trash_and_spam():
         b'() NIL "Sem nivel"',
     ])
 
-    assert main.folders(client, 'imap.exemplo.com') == [
+    assert folders(client, 'imap.exemplo.com') == [
         (b'"INBOX"', '/'), (b'"Sem_aspas"', '.'), (b'"Sem nivel"', None),
     ]
 
 
-def test_gmail_uses_all_mail_only_when_folders_do_not_matter(configure):
+@pytest.mark.parametrize('mode', ['year', 'year_type'])
+def test_gmail_uses_all_mail_only_when_folders_do_not_matter(configure, mode):
+    configure(ORGANIZATION_MODE=mode)
     client = FakeImap({}, folders=[b'() "/" "INBOX"', b'(\\All) "/" "[Gmail]/Todos"'])
 
-    assert main.folders(client, 'imap.gmail.com') == [(b'"[Gmail]/Todos"', '/')]
+    assert folders(client, 'imap.gmail.com') == [(b'"[Gmail]/Todos"', '/')]
 
     configure(ORGANIZATION_MODE='folder')
-    assert len(main.folders(client, 'imap.gmail.com')) == 2
+    assert len(folders(client, 'imap.gmail.com')) == 2
 
 
 # --- execução completa e reconexão ---
@@ -201,7 +230,7 @@ def run_main(configure, monkeypatch):
     def run(*clients):
         queue = list(clients)
         configure(SOURCE_TYPE='imap')
-        monkeypatch.setattr(main.imaplib, 'IMAP4_SSL', lambda *args, **kwargs: queue.pop(0))
+        monkeypatch.setattr(imaplib, 'IMAP4_SSL', lambda *args, **kwargs: queue.pop(0))
         monkeypatch.setattr(main.time, 'sleep', lambda seconds: None)
         main.main()
     return run
@@ -218,7 +247,7 @@ def test_full_run_through_main(run_main, output):
 
 def test_reconnects_and_continues_where_it_stopped(run_main, output):
     messages = {1: build_message(attachment('a.jpg', b'1')), 2: build_message(attachment('b.jpg', b'2'))}
-    structures = {1: multipart(TEXT, IMAGE), 2: multipart(TEXT, PDF)}
+    structures = {1: multipart(TEXT, IMAGE), 2: multipart(TEXT, UNNAMED)}
     first, second = FakeImap(messages, structures), FakeImap(messages, structures)
     first.full_failures[2] = imaplib.IMAP4.abort('conexao caiu')
 

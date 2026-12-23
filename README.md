@@ -1,16 +1,17 @@
 # Extrator de Imagens de E-mails
 
-Ferramenta Python para extração automatizada de imagens de e-mails via IMAP ou arquivos MBOX, com processamento incremental, deduplicação e preservação da estrutura original das pastas.
+Ferramenta Python para extração automatizada de imagens e outros anexos de e-mails via IMAP ou arquivos MBOX, com processamento incremental, deduplicação e preservação da estrutura original das pastas.
 
 Desenvolvida para recuperar um acervo de aproximadamente 20 anos de e-mails do Yahoo Mail.
 
 ## Funcionalidades
 
 - Extração via IMAP ou arquivos MBOX (Thunderbird).
-- Deduplicação de imagens por SHA-256.
+- Escolha dos tipos de arquivo: fotos, vídeos, áudios, documentos e outros.
+- Deduplicação por SHA-256.
 - Checkpoints persistidos em SQLite.
 - Retomada de execuções interrompidas.
-- Organização por pasta, ano ou ambos.
+- Organização por pasta, ano ou tipo de arquivo.
 - Preservação da hierarquia original das pastas.
 - Download seletivo de anexos via IMAP.
 - Extração opcional de imagens inline.
@@ -46,7 +47,8 @@ Copie um dos arquivos de exemplo para `.env`:
 | `EMAIL` | Endereço de e-mail |
 | `APP_PASSWORD` | Senha de aplicativo |
 | `IMAP_HOST` | Servidor IMAP |
-| `ORGANIZATION_MODE` | Organização das imagens |
+| `FILE_TYPES` | Tipos de arquivo a salvar (padrão: `fotos`) |
+| `ORGANIZATION_MODE` | Organização dos arquivos |
 | `DEDUPLICATION_MODE` | Estratégia de deduplicação |
 | `INCLUDE_INLINE` | Incluir imagens inline |
 | `FULL_SCAN` | Desativar filtragem otimizada IMAP |
@@ -60,6 +62,22 @@ Copie um dos arquivos de exemplo para `.env`:
 | `folder` | `output/Amigos/foto.jpg` |
 | `folder_year` | `output/Amigos/2010/foto.jpg` |
 | `year_folder` | `output/2010/Amigos/foto.jpg` |
+| `year_type` | `output/2010/fotos/foto.jpg` |
+
+### Tipos de arquivo
+
+Por padrão, só as fotos são salvas. Para incluir outros tipos, separados em `2026/fotos`, `2026/documentos` etc.:
+
+```dotenv
+FILE_TYPES=fotos,videos,audios,documentos,outros
+ORGANIZATION_MODE=year_type
+```
+
+- O tipo vem do MIME; quando ele é genérico, vem da extensão. O que não é reconhecido, como um ZIP, vai para `outros`.
+- Programas, scripts, assinaturas digitais (`.p7s`) e convites (`.ics`) nunca são salvos. Arquivos ZIP não são abertos.
+- Ao mudar `FILE_TYPES`, todas as mensagens são lidas de novo, para encontrar os novos tipos.
+- Ao mudar `ORGANIZATION_MODE`, use uma pasta de saída nova: os arquivos já salvos não são movidos, e seriam gravados de novo na outra organização.
+- `INCLUDE_INLINE` vale só para imagens.
 
 ### Deduplicação
 
@@ -264,6 +282,19 @@ TEST_LIMIT=
 ```
 
 O limite também considera mensagens ignoradas pelo checkpoint. Utilize uma saída e um banco novos para benchmarks de extração.
+
+## Estrutura
+
+```text
+main.py            # ponto de entrada
+extractor/
+├── config.py      # variáveis do .env
+├── filetypes.py   # classificação dos anexos
+├── names.py       # nomes seguros de pastas e arquivos
+├── storage.py     # gravação, deduplicação e tabelas do SQLite
+├── imap.py        # conexão e download seletivo
+└── mbox.py        # leitura dos arquivos do Thunderbird
+```
 
 ## Testes
 

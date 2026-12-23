@@ -7,6 +7,7 @@ from email.message import EmailMessage
 TEXT = b'("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "7BIT" 8 1 NIL NIL NIL NIL)'
 IMAGE = b'("IMAGE" "JPEG" ("NAME" "foto.jpg") NIL NIL "BASE64" 20 NIL ("ATTACHMENT" ("FILENAME" "foto.jpg")) NIL NIL)'
 PDF = b'("APPLICATION" "PDF" ("NAME" "a.pdf") NIL NIL "BASE64" 20 NIL ("ATTACHMENT" ("FILENAME" "a.pdf")) NIL NIL)'
+UNNAMED = b'("APPLICATION" "OCTET-STREAM" NIL NIL NIL "BASE64" 20 NIL ("ATTACHMENT" NIL) NIL NIL)'
 
 
 def multipart(*parts, subtype=b'MIXED'):

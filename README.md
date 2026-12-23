@@ -9,6 +9,14 @@ Foi criada para recuperar cerca de 20 anos de fotos de uma conta do Yahoo Mail.
 - **Não repete arquivos**, comparando o conteúdo por SHA-256.
 - **Organiza** por ano, tipo ou pastas originais do e-mail.
 
+![Terminal: o programa salva os anexos, reconhece uma foto repetida e, na segunda execução, pula o que já foi lido](docs/images/execucao.gif)
+
+O resultado, nas mesmas pastas do e-mail e separado por ano:
+
+![Arquivos extraídos nas pastas Viagens e Amigos, por ano](docs/images/resultado.png)
+
+*Execução real com uma caixa de exemplo, em ritmo mais lento e com cores para facilitar a leitura.*
+
 ## Resultados
 
 Caixas reais completas, com Python nativo no Windows (Ryzen 5 5500 e SSD):
@@ -85,9 +93,14 @@ O `importador` copia os arquivos MBOX para um volume; pule essa etapa se usar IM
 
 ## Configuração
 
+Tudo fica no `.env`. Os arquivos de exemplo já funcionam: só é obrigatório preencher `EMAIL` no IMAP ou `MBOX_PATH` no MBOX.
+
 | Variável | O que faz | Padrão |
 |---|---|---|
 | `SOURCE_TYPE` | `imap` ou `mbox` | `imap` |
+| `EMAIL` | Endereço da conta (só IMAP) | |
+| `APP_PASSWORD` | Senha de aplicativo (só IMAP) | pergunta ao iniciar |
+| `MBOX_PATH` | Pasta dos arquivos do Thunderbird (só MBOX) | |
 | `OUTPUT_PATH` | Pasta de saída | `./output` |
 | `FILE_TYPES` | `fotos`, `videos`, `audios`, `documentos`, `outros`, separados por vírgula | `fotos` |
 | `ORGANIZATION_MODE` | Pastas de saída, na tabela abaixo | `year` |
@@ -95,8 +108,6 @@ O `importador` copia os arquivos MBOX para um volume; pule essa etapa se usar IM
 | `INCLUDE_INLINE` | Inclui imagens do corpo do e-mail | `true` |
 | `MIN_IMAGE_KB` | Ignora imagens menores que isso; `2` tira a maioria dos ícones | `0` |
 | `TEST_LIMIT` | Máximo de mensagens examinadas | sem limite |
-
-O exemplo para MBOX já vem com `folder_year` e `folder`, para manter as pastas originais.
 
 | `ORGANIZATION_MODE` | Resultado |
 |---|---|
@@ -106,8 +117,34 @@ O exemplo para MBOX já vem com `folder_year` e `folder`, para manter as pastas 
 | `year_folder` | `2010/Amigos/foto.jpg` |
 | `year_type` | `2010/fotos/foto.jpg` |
 
+Os dois exemplos organizam de formas diferentes, de propósito:
+
+| Exemplo | Organização | Deduplicação | Por quê |
+|---|---|---|---|
+| IMAP | `year` | `global` | O Gmail mostra o mesmo e-mail em várias pastas; basta uma cópia |
+| MBOX | `folder_year` | `folder` | Mantém as pastas originais; a mesma foto pode aparecer em mais de uma |
+
+Para não repetir fotos no MBOX, use `DEDUPLICATION_MODE=global`.
+
 - Ao mudar a organização, use uma pasta de saída nova: os arquivos já salvos não são movidos.
 - Programas, scripts, assinaturas digitais e convites nunca são salvos. Arquivos ZIP vão para `outros`, sem serem abertos.
+
+<details>
+<summary>Opções avançadas</summary>
+
+Raramente precisam ser alteradas.
+
+| Variável | O que faz | Padrão |
+|---|---|---|
+| `DB_PATH` | Arquivo SQLite com o progresso | `progresso.sqlite3`, na pasta de saída |
+| `BATCH_SIZE` | Mensagens por lote e intervalo entre os avisos de progresso | `200` |
+| `IMAP_HOST` | Servidor IMAP | definido pelo e-mail |
+| `IMAP_PORT` | Porta do servidor | `993` |
+| `FULL_SCAN` | Baixa todas as mensagens inteiras, sem escolher só os anexos; bem mais lento | `false` |
+| `MAX_ATTEMPTS` | Tentativas de conexão antes de desistir | `3` |
+| `TIMEOUT` | Segundos de espera pelo servidor | `90` |
+
+</details>
 
 ## Estrutura e testes
 

@@ -3,6 +3,7 @@ import imaplib
 import os
 import sqlite3
 from collections import Counter
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
@@ -52,6 +53,20 @@ def isolated(tmp_path, monkeypatch, configure):
     for handler in list(main.log.handlers):
         main.log.removeHandler(handler)
         handler.close()
+
+
+@pytest.fixture
+def refuse_to_write(monkeypatch):
+    """Faz o sistema recusar a gravação de um arquivo, com o código de erro escolhido."""
+    def refuse(name, code):
+        original = Path.open
+
+        def fake_open(self, *args, **kwargs):
+            if self.name == name + '.part':
+                raise OSError(code, 'recusado pelo sistema')
+            return original(self, *args, **kwargs)
+        monkeypatch.setattr(Path, 'open', fake_open)
+    return refuse
 
 
 @pytest.fixture

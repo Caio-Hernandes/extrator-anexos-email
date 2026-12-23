@@ -1,6 +1,6 @@
-# Extrator de Imagens de E-mails
+# Extrator de Anexos de E-mails
 
-Ferramenta Python para extração automatizada de imagens e outros anexos de e-mails via IMAP ou arquivos MBOX, com processamento incremental, deduplicação e preservação da estrutura original das pastas.
+Ferramenta Python para extração automatizada de fotos, vídeos, áudios, documentos e outros anexos de e-mails via IMAP ou arquivos MBOX, com processamento incremental, deduplicação e preservação da estrutura original das pastas.
 
 Desenvolvida para recuperar um acervo de aproximadamente 20 anos de e-mails do Yahoo Mail.
 
@@ -25,8 +25,8 @@ Python · SQLite · IMAP · MIME · MBOX · Docker · Docker Compose
 ## Instalação
 
 ```bash
-git clone https://github.com/Caio-Hernandes/baixar-fotos-email.git
-cd baixar-fotos-email
+git clone https://github.com/Caio-Hernandes/extrator-anexos-email.git
+cd extrator-anexos-email
 ```
 
 ## Configuração
@@ -42,7 +42,7 @@ Copie um dos arquivos de exemplo para `.env`:
 |---|---|
 | `SOURCE_TYPE` | `imap` ou `mbox` |
 | `MBOX_PATH` | Diretório dos arquivos MBOX |
-| `OUTPUT_PATH` | Diretório de saída das imagens |
+| `OUTPUT_PATH` | Diretório de saída dos arquivos |
 | `DB_PATH` | Caminho opcional do SQLite |
 | `EMAIL` | Endereço de e-mail |
 | `APP_PASSWORD` | Senha de aplicativo |
@@ -137,7 +137,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-As imagens serão armazenadas diretamente em `OUTPUT_PATH`.
+Os arquivos serão armazenados diretamente em `OUTPUT_PATH`.
 
 ## Execução com Docker
 
@@ -152,7 +152,7 @@ flowchart LR
     D --> F[(checkpoint_data)]
     D --> G[(photos_data)]
     G --> H[Exportador]
-    H --> I[Imagens locais]
+    H --> I[Arquivos locais]
 ```
 
 ### 1. Configurar o `.env`
@@ -192,13 +192,13 @@ docker compose build extrator
 docker compose run --rm extrator
 ```
 
-### 4. Exportar as imagens
+### 4. Exportar os arquivos
 
 ```bash
 docker compose run --rm exportador
 ```
 
-As imagens serão copiadas para o diretório definido em `OUTPUT_PATH`, preservando a estrutura de pastas.
+Os arquivos serão copiados para o diretório definido em `OUTPUT_PATH`, preservando a estrutura de pastas.
 
 No Windows:
 
@@ -213,12 +213,12 @@ Também é possível visualizar os arquivos diretamente pelo Docker Desktop, na 
 | Volume | Conteúdo |
 |---|---|
 | `mbox_data` | Arquivos MBOX importados |
-| `photos_data` | Imagens extraídas |
+| `photos_data` | Arquivos extraídos |
 | `checkpoint_data` | Banco SQLite |
 
 Os volumes permanecem disponíveis após a remoção dos containers.
 
-**Atenção:** `docker compose down -v` exclui os volumes do projeto. Mantenha backups independentes e preserve os volumes de imagens e checkpoints em conjunto.
+**Atenção:** `docker compose down -v` exclui os volumes do projeto. Mantenha backups independentes e preserve os volumes de arquivos e checkpoints em conjunto.
 
 ## Benchmarks
 
@@ -311,7 +311,7 @@ python -m pytest
 - O extrator não exclui e-mails do servidor.
 - O acesso IMAP e a montagem MBOX do extrator são somente leitura.
 - Mantenha backups independentes dos arquivos originais.
-- Verifique as imagens extraídas antes de excluir os e-mails.
+- Verifique os arquivos extraídos antes de excluir os e-mails.
 
 ## Autor
 

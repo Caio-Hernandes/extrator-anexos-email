@@ -1,4 +1,5 @@
 """Caminho IMAP com um servidor de mentira (FakeImap, em helpers.py)."""
+import errno
 import imaplib
 
 import pytest
@@ -256,6 +257,30 @@ def test_reconnects_and_continues_where_it_stopped(run_main, output):
     assert second.partial_downloads == []
     assert second.full_downloads == [2]
     assert sorted(saved_files(output)) == ['2010/a.jpg', '2010/b.jpg']
+
+
+def test_refused_file_does_not_stop_the_run(run_main, output, refuse_to_write):
+    refuse_to_write('ruim.jpg', errno.EINVAL)
+    client = FakeImap({1: build_message(attachment('ruim.jpg', b'1')), 2: build_message(attachment('boa.jpg', b'2'))})
+
+    run_main(client)
+    assert list(saved_files(output)) == ['2010/boa.jpg']
+
+    # A mensagem fica pendente: a próxima execução tenta só ela.
+    client.partial_downloads.clear()
+    run_main(client)
+    assert client.partial_downloads == [(1, '2')]
+
+
+def test_full_disk_stops_the_run(run_main, configure, refuse_to_write):
+    configure(MAX_ATTEMPTS=1)
+    refuse_to_write('foto.jpg', errno.ENOSPC)
+    client = FakeImap({uid: build_message(attachment()) for uid in (1, 2)})
+
+    with pytest.raises(OSError):
+        run_main(client)
+
+    assert client.partial_downloads == [(1, '2')]
 
 
 def test_gives_up_after_max_attempts(run_main, configure):

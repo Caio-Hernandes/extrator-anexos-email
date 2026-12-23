@@ -1,4 +1,6 @@
 """Gravação: o que é salvo, onde, com que nome e quando é duplicata."""
+import errno
+
 import pytest
 
 from extractor.filetypes import TYPES
@@ -224,3 +226,12 @@ def test_empty_image_does_not_block_the_others(save, output):
         save(attachment('a.jpg', b'1'), attachment('vazia.gif', b''), attachment('b.jpg', b'2'))
 
     assert saved_files(output) == {'2010/a.jpg': b'1', '2010/b.jpg': b'2'}
+
+
+def test_refused_file_does_not_block_the_others(save, output, refuse_to_write):
+    refuse_to_write('ruim.jpg', errno.EINVAL)
+
+    with pytest.raises(ValueError, match='ruim.jpg'):
+        save(attachment('ruim.jpg', b'1'), attachment('boa.jpg', b'2'))
+
+    assert saved_files(output) == {'2010/boa.jpg': b'2'}

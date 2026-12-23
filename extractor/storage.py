@@ -1,4 +1,5 @@
 """Gravação dos arquivos em disco e tabelas do SQLite."""
+import errno
 import hashlib
 import json
 import logging
@@ -17,6 +18,28 @@ def create_tables(db):
         CREATE TABLE IF NOT EXISTS photos (hash TEXT PRIMARY KEY, path TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS photos_v4 (scope TEXT, hash TEXT, path TEXT NOT NULL, PRIMARY KEY(scope, hash));
         CREATE TABLE IF NOT EXISTS processed_mbox (source TEXT, folder TEXT, digest TEXT, occurrence INTEGER, rules TEXT, PRIMARY KEY(source, folder, digest, occurrence, rules));''')
+
+
+def write_file(folder, name, payload, digest):
+    """Grava sem sobrescrever outro conteúdo. Devolve o caminho e se o arquivo é novo."""
+    folder.mkdir(parents=True, exist_ok=True)
+    target = folder / name
+    counter = 1
+    while target.exists():
+        # Recupera arquivo escrito antes de eventual interrupção do SQLite.
+        with target.open('rb') as f:
+            h = hashlib.sha256()
+            for chunk in iter(lambda: f.read(65536), b''):
+                h.update(chunk)
+        if h.hexdigest() == digest:
+            return target, False
+        target = folder / f'{Path(name).stem}_{counter}{Path(name).suffix}'
+        counter += 1
+    temp = target.with_name(target.name + '.part')
+    with temp.open('wb') as f:
+        f.write(payload)
+    temp.replace(target)
+    return target, True
 
 
 def save_files(msg, year, db, stats, parts=(), message_key=""):
@@ -54,27 +77,19 @@ def save_files(msg, year, db, stats, parts=(), message_key=""):
             name = f'foto_{digest[:12]}.{ext}'
         layout = {'year': (year,), 'folder': parts, 'folder_year': (*parts, year), 'year_folder': (year, *parts), 'year_type': (year, kind)}
         folder = config.OUTPUT_PATH.joinpath(*layout[config.ORGANIZATION_MODE])
-        folder.mkdir(parents=True, exist_ok=True)
         clean = safe_name(name)
         if config.DEDUPLICATION_MODE == "none":
             clean = f"{Path(clean).stem}_{hashlib.sha256(scope.encode()).hexdigest()[:20]}{Path(clean).suffix}"
-        target = folder / clean
-        counter = 1
-        while target.exists():
-            # Recupera arquivo escrito antes de eventual interrupção do SQLite.
-            with target.open('rb') as f:
-                h = hashlib.sha256()
-                for chunk in iter(lambda: f.read(65536), b''):
-                    h.update(chunk)
-            if h.hexdigest() == digest:
-                break
-            target = folder / f'{Path(clean).stem}_{counter}{Path(clean).suffix}'
-            counter += 1
-        if not target.exists():
-            temp = target.with_name(target.name + '.part')
-            with temp.open('wb') as f:
-                f.write(payload)
-            temp.replace(target)
+        try:
+            target, created = write_file(folder, clean, payload, digest)
+        except OSError as error:
+            # Disco cheio afeta todos os arquivos: interrompe. Outra recusa é só deste.
+            if error.errno == errno.ENOSPC:
+                raise
+            log.warning('Arquivo não gravado: %s (%s)', clean, error)
+            invalid.append(name)
+            continue
+        if created:
             stats['saved'] += 1
             stats[kind] += 1
             log.info('Arquivo salvo: %s (%d bytes)', target.name, len(payload))
@@ -83,4 +98,4 @@ def save_files(msg, year, db, stats, parts=(), message_key=""):
         db.execute('INSERT OR REPLACE INTO photos_v4 VALUES (?, ?, ?)', (scope, digest, str(target.relative_to(config.OUTPUT_PATH))))
         db.commit()
     if invalid:
-        raise ValueError(f'Arquivo vazio ou inválido: {invalid!r}')
+        raise ValueError(f'Arquivo vazio ou não gravado: {invalid!r}')

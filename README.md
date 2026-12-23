@@ -173,6 +173,6 @@ python -m pytest
 - Não versione o `.env`, que guarda a senha de aplicativo.
 - Confira os arquivos extraídos antes de apagar qualquer e-mail.
 
-## Autor
+## Licença e autor
 
-[Caio Hernandes](https://github.com/Caio-Hernandes)
+Feito por [Caio Hernandes](https://github.com/Caio-Hernandes), sob a [licença MIT](LICENSE): você pode usar, modificar e distribuir, mantendo o aviso de autoria. Contribuições são bem-vindas.

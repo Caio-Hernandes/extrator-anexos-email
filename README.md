@@ -247,6 +247,25 @@ A análise com `cProfile` mostrou que 62% do tempo era o SQLite esperando o disc
 - O WAL exige que o banco fique em disco local ou named volume, não em pasta de rede.
 - Medido com arquivos MBOX, no Windows 10 com Ryzen 5 5500 e SSD. O tempo do Docker não inclui a cópia para o volume (16 s nos 2,9 GB). Via IMAP, a rede pesa mais e o ganho tende a ser menor.
 
+### E-mails reais, antes e depois
+
+Amostra fixa de um acervo real do Yahoo, baixado pelo Thunderbird: 2.296 e-mails, 2 GiB e 1.714 fotos. Mediana de 3 execuções de cada versão, em ordem alternada, com Python nativo:
+
+| Versão | Tempo (mínimo a máximo) | MiB/s | E-mails/s |
+|---|---:|---:|---:|
+| Antes do WAL (`a564eb2`) | 211,8 s (206,7 a 312,6) | 9,7 | 10,8 |
+| Atual | 77,4 s (72,7 a 78,7) | 26,4 | 29,6 |
+
+**2,7x mais rápido**, com fotos idênticas em todas as execuções e nenhum erro. Entre acervos diferentes, compare MiB/s: e-mails por segundo depende do tamanho das mensagens.
+
+Para repetir com os seus arquivos:
+
+```powershell
+python benchmark.py "C:\caminho\da\pasta-mbox" --comparar a564eb2
+```
+
+O script copia até 2 GB de arquivos MBOX inteiros para `output/benchmark`, mede e apaga a cópia no fim. Os originais só são lidos.
+
 ### Volumes do Docker
 
 Testes anteriores ao WAL, realizados com as mesmas 100 mensagens, no Windows com Docker Desktop.
@@ -298,17 +317,22 @@ Uma execução de cada versão; o tempo depende da conexão. Na primeira, 50 das
 
 ### Yahoo Mail via MBOX
 
-Extração completa de um acervo Yahoo Mail, executada nativamente no Windows, antes do modo WAL.
+Acervo completo do Yahoo Mail baixado pelo Thunderbird, em 142 arquivos MBOX, só fotos, executado nativamente no Windows.
 
-| Indicador | Resultado |
-|---|---:|
-| Dados processados | 20,33 GiB |
-| E-mails processados | 24.992 |
-| Imagens extraídas | 11.328 |
-| Duplicatas evitadas | 5.514 |
-| Erros registrados | 0 |
-| Tempo total | 34min 31s |
-| Velocidade média | 12,07 e-mails/s |
+| Indicador | Primeira extração | Versão atual |
+|---|---:|---:|
+| Dados processados | 20,33 GiB | 20,42 GiB |
+| E-mails processados | 24.992 | 28.456 |
+| Tempo total | 34min 31s | 12min 24s |
+| Velocidade | 10,1 MiB/s | 28,1 MiB/s |
+| Imagens encontradas | 16.842 | 16.910 |
+| Imagens salvas | 11.328 | 9.445 |
+| Duplicatas evitadas | 5.514 | 7.465 |
+| Erros registrados | 0 | 0 |
+
+A versão atual salva menos imagens porque usou `DEDUPLICATION_MODE=global`, que guarda uma única cópia de cada foto. A primeira extração seguiu o exemplo para MBOX, com `folder`, que guarda uma cópia por pasta do e-mail.
+
+Uma execução de cada, com quantidades de e-mails diferentes. A comparação controlada está em [E-mails reais, antes e depois](#e-mails-reais-antes-e-depois).
 
 ## Processamento incremental
 

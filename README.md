@@ -222,7 +222,32 @@ Os volumes permanecem disponíveis após a remoção dos containers.
 
 ## Benchmarks
 
-Testes realizados com as mesmas 100 mensagens, no Windows com Docker Desktop.
+### SQLite em modo WAL
+
+A análise com `cProfile` mostrou que 62% do tempo era o SQLite esperando o disco a cada gravação. Com `journal_mode=WAL` e `synchronous=NORMAL`, essa espera deixa de acontecer a cada mensagem.
+
+600 e-mails gerados (385 MB), só fotos, mediana de 3 execuções:
+
+| Ambiente | Antes | Com WAL | Ganho |
+|---|---:|---:|---:|
+| Python nativo | 59,2 s | 13,9 s | 4,3x |
+| Docker, named volumes | 39,9 s | 15,0 s | 2,7x |
+
+5.000 e-mails gerados (2,9 GB), com fotos, vídeos e documentos, já com WAL, uma execução:
+
+| Ambiente | Extração | E-mails/s | Nova execução, sem novidades |
+|---|---:|---:|---:|
+| Python nativo | 2min 07s | 39,4 | 33 s |
+| Docker, named volumes | 1min 59s | 42,1 | 32 s |
+
+- Os hashes SHA-256 dos arquivos extraídos foram iguais em todas as versões e ambientes.
+- **Trade-off:** numa queda de energia, as últimas mensagens podem voltar a pendentes e são lidas de novo. Encerrando o programa à força no meio da extração, a retomada produziu os mesmos arquivos.
+- O WAL exige que o banco fique em disco local ou named volume, não em pasta de rede.
+- Medido com arquivos MBOX, no Windows 10 com Ryzen 5 5500 e SSD. O tempo do Docker não inclui a cópia para o volume (16 s nos 2,9 GB). Via IMAP, a rede pesa mais e o ganho tende a ser menor.
+
+### Volumes do Docker
+
+Testes anteriores ao WAL, realizados com as mesmas 100 mensagens, no Windows com Docker Desktop.
 
 | Arquitetura | Tempo | E-mails/s |
 |---|---:|---:|

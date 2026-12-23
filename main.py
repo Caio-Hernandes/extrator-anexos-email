@@ -44,6 +44,10 @@ def main():
     config.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     log.info('Banco SQLite: %s', config.DB_PATH)
     with sqlite3.connect(config.DB_PATH) as db:
+        # Não espera o disco a cada gravação. Numa queda de energia, as últimas
+        # mensagens podem voltar a pendentes, mas o banco continua íntegro.
+        db.execute('PRAGMA journal_mode=WAL')
+        db.execute('PRAGMA synchronous=NORMAL')
         create_tables(db)
         try:
             if config.SOURCE_TYPE == 'mbox':

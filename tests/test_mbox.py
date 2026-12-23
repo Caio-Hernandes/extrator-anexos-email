@@ -1,7 +1,10 @@
 """Leitura de arquivos MBOX do Thunderbird, com arquivos gerados no teste."""
+import sqlite3
+
 import pytest
 
 import main
+from extractor import config
 from extractor.mbox import process_mbox
 from helpers import attachment, build_message, saved_files, write_mbox
 
@@ -158,6 +161,17 @@ def test_summary_counts_saved_files_by_chosen_type(mbox_path, configure, caplog)
     assert "'fotos': 2, 'documentos': 1" in summary
     assert 'videos' not in summary
     assert caplog.messages[-1] == 'Total de arquivos registrados no banco: 3'
+
+
+def test_database_uses_wal(configure):
+    # Sem isso, a extração fica cerca de 4 vezes mais lenta (ver Benchmarks no README).
+    configure(SOURCE_TYPE='mbox')
+
+    main.main()
+
+    connection = sqlite3.connect(config.DB_PATH)
+    assert connection.execute('PRAGMA journal_mode').fetchone() == ('wal',)
+    connection.close()
 
 
 def test_full_run_through_main(mbox_path, output, configure):

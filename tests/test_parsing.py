@@ -91,6 +91,7 @@ def test_parse_structure_rejects_invalid_input(raw):
 TEXT_ATTACHMENT = b'("TEXT" "PLAIN" ("CHARSET" "utf-8") NIL NIL "7BIT" 8 1 NIL ("ATTACHMENT" NIL) NIL NIL)'
 TEXT_WITH_NAME = b'("TEXT" "PLAIN" ("NAME" "foto.jpg") NIL NIL "7BIT" 8 1 NIL NIL NIL NIL)'
 HTML = TEXT.replace(b'PLAIN', b'HTML')
+FLOWED = TEXT.replace(b'("CHARSET" "utf-8")', b'("CHARSET" "UTF-8" "DELSP" "yes" "FORMAT" "flowed")')
 
 
 @pytest.mark.parametrize('structure, expected', [
@@ -101,6 +102,8 @@ HTML = TEXT.replace(b'PLAIN', b'HTML')
         multipart(multipart(multipart(TEXT, HTML, subtype=b'ALTERNATIVE'), IMAGE, subtype=b'RELATED'), IMAGE),
         ['1.2', '2'], id='imagem-aninhada'),
     pytest.param(TEXT, [], id='so-texto'),
+    pytest.param(FLOWED, [], id='texto-do-gmail'),
+    pytest.param(multipart(FLOWED, IMAGE), ['2'], id='texto-do-gmail-e-imagem'),
     pytest.param(multipart(TEXT, HTML, subtype=b'ALTERNATIVE'), [], id='texto-e-html'),
 ])
 def test_plan_selects_sections(structure, expected):

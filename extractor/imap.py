@@ -14,6 +14,8 @@ from .names import imap_folder_parts
 from .storage import save_files
 
 EXCLUDE_FLAGS = {b'\\trash', b'\\junk', b'\\spam', b'\\noselect'}
+# Só dizem como exibir o texto; qualquer outro (como NAME) pode indicar um anexo.
+TEXT_PARAMS = {b'CHARSET', b'FORMAT', b'DELSP'}
 log = logging.getLogger('extracao')
 
 
@@ -124,7 +126,7 @@ def plan(node, prefix=''):
         return section if 'fotos' in config.FILE_TYPES else []
     if typ == b'TEXT' and sub in (b'PLAIN', b'HTML'):
         params = node[2]
-        if params != b'NIL' and (not isinstance(params, list) or len(params)%2 or any(k.upper() != b'CHARSET' for k in params[::2])):
+        if params != b'NIL' and (not isinstance(params, list) or len(params)%2 or any(k.upper() not in TEXT_PARAMS for k in params[::2])):
             return None
         if len(node) < 8 or node[3] != b'NIL':
             return None

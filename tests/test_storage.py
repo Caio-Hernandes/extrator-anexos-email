@@ -94,6 +94,27 @@ def test_inline_setting_only_applies_to_images(save, output, configure):
     assert list(saved_files(output)) == ['2010/contrato.pdf']
 
 
+def test_small_images_are_ignored_only_when_configured(save, output, configure):
+    configure(FILE_TYPES=('fotos', 'documentos'))
+    small = attachment('icone.png', b'x' * 2047), attachment('curto.pdf', b'y', mime='application/pdf')
+
+    configure(MIN_IMAGE_KB=2)
+    save(*small, attachment('qrcode.png', b'x' * 2048))
+    assert sorted(saved_files(output)) == ['2010/curto.pdf', '2010/qrcode.png']
+
+    configure(MIN_IMAGE_KB=0)
+    save(*small)
+    assert '2010/icone.png' in saved_files(output)
+
+
+def test_file_without_extension_gets_one(save, output, configure):
+    configure(FILE_TYPES=('documentos',))
+
+    save(attachment('BoletimOcorrencia', mime='application/pdf'))
+
+    assert list(saved_files(output)) == ['2010/BoletimOcorrencia.pdf']
+
+
 def test_document_without_name_gets_one_from_its_content(save, output, configure):
     configure(FILE_TYPES=('documentos',))
 

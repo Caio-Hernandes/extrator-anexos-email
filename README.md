@@ -51,6 +51,7 @@ Copie um dos arquivos de exemplo para `.env`:
 | `ORGANIZATION_MODE` | Organização dos arquivos |
 | `DEDUPLICATION_MODE` | Estratégia de deduplicação |
 | `INCLUDE_INLINE` | Incluir imagens inline |
+| `MIN_IMAGE_KB` | Ignorar imagens menores que este tamanho, em KB (padrão: `0`, salva todas) |
 | `FULL_SCAN` | Desativar filtragem otimizada IMAP |
 | `TEST_LIMIT` | Limite global de mensagens examinadas |
 
@@ -77,7 +78,8 @@ ORGANIZATION_MODE=year_type
 - Programas, scripts, assinaturas digitais (`.p7s`) e convites (`.ics`) nunca são salvos. Arquivos ZIP não são abertos.
 - Ao mudar `FILE_TYPES`, todas as mensagens são lidas de novo, para encontrar os novos tipos.
 - Ao mudar `ORGANIZATION_MODE`, use uma pasta de saída nova: os arquivos já salvos não são movidos, e seriam gravados de novo na outra organização.
-- `INCLUDE_INLINE` vale só para imagens.
+- `INCLUDE_INLINE` e `MIN_IMAGE_KB` valem só para imagens. Com `MIN_IMAGE_KB=2`, ícones e linhas de propagandas são ignorados, mas QR Codes, com cerca de 3 KB, continuam.
+- Arquivos que chegam sem extensão recebem a que corresponde ao tipo informado no e-mail.
 
 ### Deduplicação
 

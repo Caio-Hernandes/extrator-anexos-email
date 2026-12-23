@@ -51,12 +51,17 @@ MBOX_PATH = Path(os.getenv('MBOX_PATH', '')).expanduser()
 ORGANIZATION_MODE = os.getenv('ORGANIZATION_MODE', 'year').lower()
 DEDUPLICATION_MODE = os.getenv('DEDUPLICATION_MODE', 'global').lower()
 FILE_TYPES = file_types()
+MIN_IMAGE_KB = positive_int('MIN_IMAGE_KB', 0) if os.getenv('MIN_IMAGE_KB', '').strip() not in {'', '0'} else 0
 
 
 def rules_key():
     rules = f'v4-{INCLUDE_INLINE}-{FULL_SCAN}-{ORGANIZATION_MODE}-{DEDUPLICATION_MODE}'
-    # Só fotos mantém a chave antiga: bancos existentes continuam de onde pararam.
-    return rules if FILE_TYPES == ('fotos',) else f'{rules}-{",".join(FILE_TYPES)}'
+    # Os padrões mantêm a chave antiga: bancos existentes continuam de onde pararam.
+    if FILE_TYPES != ('fotos',):
+        rules += f'-{",".join(FILE_TYPES)}'
+    if MIN_IMAGE_KB:
+        rules += f'-min{MIN_IMAGE_KB}'
+    return rules
 
 
 def remaining_test_limit(stats):

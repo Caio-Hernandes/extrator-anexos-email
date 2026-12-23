@@ -123,7 +123,9 @@ def plan(node, prefix=''):
     typ, sub = (x.upper() for x in node[:2])
     section = [prefix or '1']
     if typ == b'IMAGE':
-        return section if 'fotos' in config.FILE_TYPES else []
+        # O tamanho informado é o codificado, sempre maior ou igual ao real.
+        too_small = node[6].isdigit() and int(node[6]) < config.MIN_IMAGE_KB * 1024
+        return section if 'fotos' in config.FILE_TYPES and not too_small else []
     # Texto sem nome e sem marca de anexo é o corpo do e-mail, em qualquer formato.
     if typ == b'TEXT':
         params = node[2]

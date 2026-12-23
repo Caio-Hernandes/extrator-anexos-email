@@ -3,11 +3,10 @@ import errno
 import hashlib
 import json
 import logging
-import mimetypes
 from pathlib import Path
 
 from . import config
-from .filetypes import file_type
+from .filetypes import complete_name, file_type, mime_extension
 from .names import safe_name
 
 log = logging.getLogger('extracao')
@@ -57,6 +56,8 @@ def save_files(msg, year, db, stats, parts=(), message_key=""):
         if kind == 'fotos' and not config.INCLUDE_INLINE and part.get_content_disposition() == 'inline':
             continue
         payload = part.get_payload(decode=True)
+        if kind == 'fotos' and len(payload or b'') < config.MIN_IMAGE_KB * 1024:
+            continue
         if not payload:
             # Salva as demais antes de acusar o erro, que mantém a mensagem pendente.
             invalid.append(name)
@@ -69,12 +70,10 @@ def save_files(msg, year, db, stats, parts=(), message_key=""):
             stats['duplicates'] += 1
             log.info('Arquivo já registrado: %s', previous[0])
             continue
-        if not name and kind != 'fotos':
-            # Tabela própria do Python, para não depender do registro do Windows.
-            name = f"arquivo_{digest[:12]}{mimetypes.MimeTypes().guess_extension(mime) or ''}"
-        elif not name:
-            ext = {'jpeg': 'jpg', 'svg+xml': 'svg', 'x-icon': 'ico'}.get(mime.split('/')[-1], mime.split('/')[-1])
-            name = f'foto_{digest[:12]}.{ext}'
+        if name:
+            name = complete_name(name, mime)
+        else:
+            name = f"{'foto' if kind == 'fotos' else 'arquivo'}_{digest[:12]}{mime_extension(mime)}"
         layout = {'year': (year,), 'folder': parts, 'folder_year': (*parts, year), 'year_folder': (year, *parts), 'year_type': (year, kind)}
         folder = config.OUTPUT_PATH.joinpath(*layout[config.ORGANIZATION_MODE])
         clean = safe_name(name)

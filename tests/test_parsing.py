@@ -130,6 +130,13 @@ def test_plan_follows_chosen_types(configure, types, expected):
     assert plan(parse_structure(multipart(TEXT, IMAGE, PDF, GENERIC_PHOTO))) == expected
 
 
+def test_plan_skips_small_images_without_downloading(configure):
+    configure(MIN_IMAGE_KB=2)
+    small, large = (IMAGE.replace(b' 20 ', b' %d ' % size) for size in (2047, 2048))
+
+    assert plan(parse_structure(multipart(TEXT, small, large))) == ['3']
+
+
 def test_plan_uses_content_type_name_when_disposition_has_none(configure):
     configure(FILE_TYPES=('documentos',))
     structure = PDF.replace(b'("FILENAME" "a.pdf")', b'NIL')

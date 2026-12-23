@@ -2,7 +2,7 @@
 import pytest
 
 from extractor import config
-from extractor.filetypes import file_type
+from extractor.filetypes import complete_name, file_type
 
 
 @pytest.mark.parametrize('mime, name, expected', [
@@ -16,6 +16,7 @@ from extractor.filetypes import file_type
     ('application/octet-stream', 'contrato.pdf', 'documentos'),
     ('application/octet-stream', 'planilha.xlsx', 'documentos'),
     ('text/plain', 'notas.txt', 'documentos'),
+    ('application/octet-stream', 'nota-fiscal.xml', 'documentos'),
     ('application/zip', 'fotos.zip', 'outros'),
     ('application/octet-stream', None, 'outros'),
 ])
@@ -42,6 +43,19 @@ def test_message_text_is_not_an_attachment():
     assert file_type('text/html', None, 'attachment') == 'outros'
 
 
+@pytest.mark.parametrize('name, mime, expected', [
+    ('BoletimOcorrencia', 'application/pdf', 'BoletimOcorrencia.pdf'),
+    ('attached file', 'image/png', 'attached file.png'),
+    ('foto', 'image/jpeg', 'foto.jpg'),
+    ('Contrato Dr. Silva', 'application/pdf', 'Contrato Dr. Silva.pdf'),
+    ('foto.JPG', 'image/png', 'foto.JPG'),
+    ('dados.xyz', 'application/pdf', 'dados.xyz'),
+    ('sem tipo', 'application/octet-stream', 'sem tipo'),
+])
+def test_missing_extension_comes_from_mime(name, mime, expected):
+    assert complete_name(name, mime) == expected
+
+
 @pytest.mark.parametrize('value, expected', [
     ('', ('fotos',)),
     ('fotos', ('fotos',)),
@@ -66,3 +80,6 @@ def test_photos_only_keeps_the_key_of_existing_databases(configure):
 
     configure(FILE_TYPES=('fotos', 'documentos'))
     assert config.rules_key() == 'v4-True-False-year-global-fotos,documentos'
+
+    configure(MIN_IMAGE_KB=2)
+    assert config.rules_key() == 'v4-True-False-year-global-fotos,documentos-min2'

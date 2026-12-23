@@ -1,4 +1,6 @@
 """Classificação dos anexos: fotos, videos, audios, documentos ou outros."""
+import mimetypes
+import re
 from pathlib import Path
 
 EXTENSIONS = {
@@ -6,7 +8,7 @@ EXTENSIONS = {
     'videos': {'.mp4', '.m4v', '.mov', '.avi', '.wmv', '.mkv', '.mpg', '.mpeg', '.3gp', '.flv', '.webm'},
     'audios': {'.mp3', '.m4a', '.wav', '.ogg', '.opus', '.aac', '.wma', '.amr', '.flac', '.mid'},
     'documentos': {
-        '.pdf', '.txt', '.rtf', '.csv', '.epub', '.doc', '.docx', '.docm', '.odt',
+        '.pdf', '.txt', '.rtf', '.csv', '.xml', '.epub', '.doc', '.docx', '.docm', '.odt',
         '.xls', '.xlsx', '.xlsm', '.xlsb', '.ods', '.ppt', '.pptx', '.pps', '.ppsx', '.odp',
     },
 }
@@ -22,6 +24,22 @@ IGNORED_MIMES = {
     'application/pkcs7-signature', 'application/x-pkcs7-signature', 'application/pgp-signature', 'text/calendar',
     'text/x-moz-deleted',  # aviso que o Thunderbird deixa no lugar de um anexo apagado
 }
+
+
+def mime_extension(mime):
+    """Extensão correspondente ao MIME, ou vazio se ele não disser qual é."""
+    kind, _, subtype = mime.partition('/')
+    if kind == 'image':
+        return '.' + {'jpeg': 'jpg', 'pjpeg': 'jpg', 'svg+xml': 'svg', 'x-icon': 'ico'}.get(subtype, subtype)
+    if mime == 'application/octet-stream':
+        return ''
+    # Tabela própria do Python, para não depender do registro do Windows.
+    return mimetypes.MimeTypes().guess_extension(mime, strict=False) or ''
+
+
+def complete_name(name, mime):
+    """Acrescenta a extensão a nomes que vieram sem ela, como "BoletimOcorrencia"."""
+    return name if re.search(r'\.[A-Za-z0-9]{1,5}$', name.strip()) else name.strip() + mime_extension(mime)
 
 
 def file_type(mime, name, disposition=None):
